@@ -1,0 +1,87 @@
+# 鼠鼠开放平台 Go SDK
+
+在 Go 服务、机器人或云函数中调用鼠鼠开放平台的 13 个公开接口。支持 Go 1.22 及以上版本，仅依赖标准库。
+
+## 安装
+
+在已有 Go 项目的模块目录中执行：
+
+```sh
+go get github.com/Liusyo/shushu-open-api-go@latest
+```
+
+在服务进程中设置环境变量 `SHUSHU_API_KEY`。客户端默认访问 `https://openapi.shushu.fan`，也可以通过 `Config.APIKey` 显式传入密钥，通过 `Config.BaseURL` 指向本地网关。
+
+## 每日地图密码
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	shushu "github.com/Liusyo/shushu-open-api-go"
+)
+
+func main() {
+	client, err := shushu.NewClient(shushu.Config{})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	reply, err := client.DailyPasswords(context.Background(), nil)
+	if err != nil {
+		var apiErr *shushu.APIError
+		if errors.As(err, &apiErr) {
+			log.Fatalf("查询失败 HTTP %d，错误码 %s，请求号 %s", apiErr.Status, apiErr.Code, apiErr.RequestID)
+		}
+		log.Fatal(err)
+	}
+	for _, row := range reply.Body.Passwords {
+		fmt.Printf("%s：%s\n", row.Name, row.Password)
+	}
+}
+```
+
+密码为字符串，`0017` 会原样显示。可以在整个服务中复用同一个客户端，每次调用传入业务自己的 `context.Context`。默认单次请求超时为 30 秒，可用 `Config.Timeout` 调整。
+
+## 可用方法
+
+有选项参数的方法可传 `nil` 使用默认值。每日地图密码位于 `reply.Body.Passwords`，其余接口的业务数据位于 `reply.Body.Data`。
+
+| 功能 | 方法 |
+| --- | --- |
+| 每日地图密码 | `DailyPasswords(ctx, nil)` |
+| 研发中心每周集市 | `WeeklyBazaar(ctx, nil)` |
+| 单件物品最新价 | `LatestPrice(ctx, itemID, nil)` |
+| 交易行行情快照 | `MarketSnapshot(ctx, nil)` |
+| 交易行单品历史 K 线 | `PriceHistory(ctx, itemID, opts)` |
+| 曼德尔砖最新价 | `MandelLatest(ctx, opts)` |
+| 曼德尔砖历史行情 | `MandelHistory(ctx, propID, opts)` |
+| 改枪码解析 | `ParseLoadout(ctx, code, opts)` |
+| 提交改枪出图 | `SubmitLoadoutImage(ctx, code, opts)` |
+| 读取出图状态及结果 | `LoadoutImageResult(ctx, businessID)` |
+| 提交战绩查询 | `SubmitPlayerQuery(ctx, input, opts)` |
+| 查询战绩任务状态 | `PlayerQueryStatus(ctx, businessID)` |
+| 读取战绩结果 | `PlayerQueryResult(ctx, businessID)` |
+
+历史行情使用 Unix 秒。连续翻页时固定 `To`，将返回的 `NextFrom` 用作下一页的 `From`，并沿用返回的 `Resolution`。曼德尔砖最新价用 `NextCursor` 填下一页的 `AfterPropID`。游标为 `nil` 时结束。
+
+## 异步任务与计费
+
+**战绩查询。** 用 `PlayerQueryInput{Query: "玩家昵称"}` 提交，保存 `reply.Body.Data.BusinessID`。用同一把 API Key 查询状态和读取结果。换用同账号的另一把 Key 会收到 HTTP 404。每次轮询都有独立的 `RequestID`。
+
+- `pending`、`processing` 时按接口限流留出轮询间隔，并检查任务有效期。
+- `completed` 时读取结果。`partial_details` 表示已有的战绩仍然可读。动态字段 `GameData` 使用 `json.RawMessage`，可以按产品需要解码到自己的结构体里。
+- `failed`、`timeout` 时结束轮询并读取 `ErrorReason`。例如状态接口可返回 HTTP 200、`failed` 和 `history_unavailable`。此时直接取结果会收到 HTTP 404 和 `result_not_available`，正文仍保留业务原因。
+
+**改枪出图。** 单独提交出图后保存 `reply.Body.Data.BusinessID`。解析时同时请求出图会额外计费，这种方式应保存 `reply.Body.Data.ImageBusinessID`。两种方式都用原 Key 调用 `LoadoutImageResult`。HTTP 202 表示还在处理。HTTP 200 时读取业务状态，`succeeded` 时可在 `Image.ExpiresAt` 前直接下载 `Image.URL`，下载签名图片无需携带 API Key。
+
+解析结果中的可选面板属性使用指针，例如 `Gun.Panel.SoundPropagationDistanceM`。展示时先检查面板和属性是否为 `nil`，这样就能区分游戏省略的数值和实际返回的零值。
+
+**幂等与诊断。** 为每项新操作分配一个 `IdempotencyKey`。网络中断、提交结果未知时，手动重试应沿用原 Key、原幂等键和原请求参数。收到 `409 request_already_submitted` 时，`APIError.RequestID` 是这次尝试的请求号，`APIError.Body` 里的 `request_id` 指向原调用。限流时可读取 `APIError.RetryAfter`。成功时也能读取 `reply.RequestID` 和保留原始字节的 `reply.RawBody`。
+
+默认传输对每次调用使用独立的 HTTP/1 连接，避免底层在连接中断时重发可能计费的请求。轮询和翻页均由调用方发起。客户端将重定向作为 HTTP 错误返回。通过 `Config.Transport` 接入自己的连接池时，重试行为由该传输实现决定。
