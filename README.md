@@ -10,6 +10,8 @@
 go get github.com/Liusyo/shushu-open-api-go@latest
 ```
 
+从 v0.2.0 升级时，交易行最新价、历史 K 线和行情快照的响应结构体字段由 `ItemID` 改为 `ObjectID`，方法仍接收字符串。改枪出图成功时可通过响应中的 `Image.AltURL` 读取备用下载链接。
+
 在服务进程中设置环境变量 `SHUSHU_API_KEY`。客户端默认访问 `https://openapi.shushu.fan`，也可以通过 `Config.APIKey` 显式传入密钥，通过 `Config.BaseURL` 指向本地网关。
 
 ## 每日地图密码
@@ -56,9 +58,9 @@ func main() {
 | --- | --- |
 | 每日地图密码 | `DailyPasswords(ctx, nil)` |
 | 研发中心每周集市 | `WeeklyBazaar(ctx, nil)` |
-| 单件物品最新价 | `LatestPrice(ctx, itemID, nil)` |
+| 单件物品最新价 | `LatestPrice(ctx, objectID, nil)` |
 | 交易行行情快照 | `MarketSnapshot(ctx, nil)` |
-| 交易行单品历史 K 线 | `PriceHistory(ctx, itemID, opts)` |
+| 交易行单品历史 K 线 | `PriceHistory(ctx, objectID, opts)` |
 | 曼德尔砖最新价 | `MandelLatest(ctx, opts)` |
 | 曼德尔砖历史行情 | `MandelHistory(ctx, propID, opts)` |
 | 改枪码解析 | `ParseLoadout(ctx, code, opts)` |
@@ -67,6 +69,8 @@ func main() {
 | 提交战绩查询 | `SubmitPlayerQuery(ctx, input, opts)` |
 | 查询战绩任务状态 | `PlayerQueryStatus(ctx, businessID)` |
 | 读取战绩结果 | `PlayerQueryResult(ctx, businessID)` |
+
+交易行最新价和历史 K 线接收字符串 `objectID`。两者的响应 ID 位于 `reply.Body.Data.ObjectID`，行情快照的 ID 位于 `reply.Body.Data.Items[i].ObjectID`，对应 JSON 字段 `objectID`。
 
 历史行情使用 Unix 秒。连续翻页时固定 `To`，将返回的 `NextFrom` 用作下一页的 `From`，并沿用返回的 `Resolution`。曼德尔砖最新价用 `NextCursor` 填下一页的 `AfterPropID`。游标为 `nil` 时结束。
 
@@ -78,7 +82,7 @@ func main() {
 - `completed` 时读取结果。`partial_details` 表示已有的战绩仍然可读。动态字段 `GameData` 使用 `json.RawMessage`，可以按产品需要解码到自己的结构体里。
 - `failed`、`timeout` 时结束轮询并读取 `ErrorReason`。例如状态接口可返回 HTTP 200、`failed` 和 `history_unavailable`。此时直接取结果会收到 HTTP 404 和 `result_not_available`，正文仍保留业务原因。
 
-**改枪出图。** 单独提交出图后保存 `reply.Body.Data.BusinessID`。解析时同时请求出图会额外计费，这种方式应保存 `reply.Body.Data.ImageBusinessID`。两种方式都用原 Key 调用 `LoadoutImageResult`。HTTP 202 表示还在处理。HTTP 200 时读取业务状态，`succeeded` 时可在 `Image.ExpiresAt` 前直接下载 `Image.URL`，下载签名图片无需携带 API Key。
+**改枪出图。** 单独提交出图后保存 `reply.Body.Data.BusinessID`。解析时同时请求出图会额外计费，这种方式应保存 `reply.Body.Data.ImageBusinessID`。两种方式都用原 Key 调用 `LoadoutImageResult`。HTTP 202 表示还在处理。HTTP 200 时读取业务状态，`succeeded` 时优先通过 `Image.URL` 下载 PNG。主链接不可用且 `Image.AltURL` 非空时，可改用阿里云备用链接。两者共用 `Image.ExpiresAt`，下载签名图片无需携带 API Key。
 
 解析结果中的可选面板属性使用指针，例如 `Gun.Panel.SoundPropagationDistanceM`。展示时先检查面板和属性是否为 `nil`，这样就能区分游戏省略的数值和实际返回的零值。
 

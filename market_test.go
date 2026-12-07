@@ -10,9 +10,9 @@ import (
 )
 
 func TestMarketEndpoints(t *testing.T) {
-	const itemID = "001234567890123456789 /中文"
+	const objectID = "001234567890123456789 /中文"
 	const largePrice int64 = 9007199254740993
-	itemQuery := "item_id=" + url.QueryEscape(itemID)
+	objectQuery := "objectID=" + url.QueryEscape(objectID)
 	tests := map[string]struct {
 		key  string
 		body string
@@ -23,17 +23,17 @@ func TestMarketEndpoints(t *testing.T) {
 		"/v1/df/bazaar/weekly": {
 			"", `{"data":{"merchant_id":5,"count":1,"current_period":{"start_time":100},"items":[{"item_id":9007199254740993,"exchange_id":9007199254740995,"on_shelf":false,"costs":[{"item_id":15080050020,"name":"阿萨拉新闻周刊","num":1}],"fish_costs":[]}],"next_preview":{"status":"visible","count":1,"itemList":[{"sku_id":9007199254740997,"sku_name":"强力胶","sku_quality":2}]}}}`,
 		},
-		"/v1/df/market/latest?grade=1&" + itemQuery: {
-			"quote-op", `{"data":{"item_id":"001234567890123456789 /中文","grade":0,"min_price":null,"combat_value":0,"quote_updated_at":120,"market_received_at":null}}`,
+		"/v1/df/market/latest?grade=1&" + objectQuery: {
+			"quote-op", `{"data":{"objectID":"001234567890123456789 /中文","grade":0,"min_price":null,"combat_value":0,"quote_updated_at":120,"market_received_at":null}}`,
 		},
 		"/v1/df/market/snapshot": {
-			"snapshot-op", `{"data":{"snapshot_at":100,"market_received_at":null,"items":[{"item_id":"00123","quotes":[{"grade":0,"min_price":9007199254740993}]}]}}`,
+			"snapshot-op", `{"data":{"snapshot_at":100,"market_received_at":null,"items":[{"objectID":"00123","quotes":[{"grade":0,"min_price":9007199254740993}]}]}}`,
 		},
-		"/v1/df/market/history?from=100&grade=1&" + itemQuery + "&limit=1&resolution=auto&to=1000": {
-			"history-page-1", `{"data":{"item_id":"001234567890123456789 /中文","grade":0,"resolution":"5m","points":[{"ts":100,"sample_count":1,"price_open":9007199254740993,"price_high":9007199254740993,"price_low":null,"price_close":null}],"next_from":400}}`,
+		"/v1/df/market/history?from=100&grade=1&limit=1&" + objectQuery + "&resolution=auto&to=1000": {
+			"history-page-1", `{"data":{"objectID":"001234567890123456789 /中文","grade":0,"resolution":"5m","points":[{"ts":100,"sample_count":1,"price_open":9007199254740993,"price_high":9007199254740993,"price_low":null,"price_close":null}],"next_from":400}}`,
 		},
-		"/v1/df/market/history?from=400&grade=1&" + itemQuery + "&limit=1&resolution=5m&to=1000": {
-			"history-page-2", `{"data":{"item_id":"001234567890123456789 /中文","grade":0,"resolution":"5m","points":[],"next_from":null}}`,
+		"/v1/df/market/history?from=400&grade=1&limit=1&" + objectQuery + "&resolution=5m&to=1000": {
+			"history-page-2", `{"data":{"objectID":"001234567890123456789 /中文","grade":0,"resolution":"5m","points":[],"next_from":null}}`,
 		},
 		"/v1/df/mandel-prices/latest?prop_id=16110000014": {
 			"", `{"data":{"items":[{"prop_id":16110000014,"observed_at":100,"min_price":0,"cur_num":9007199254740993}],"next_cursor":null}}`,
@@ -108,12 +108,12 @@ func TestMarketEndpoints(t *testing.T) {
 		}
 	})
 	t.Run("latest price", func(t *testing.T) {
-		res, err := c.LatestPrice(ctx, itemID, &LatestPriceOptions{Grade: 1, IdempotencyKey: "quote-op"})
+		res, err := c.LatestPrice(ctx, objectID, &LatestPriceOptions{Grade: 1, IdempotencyKey: "quote-op"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		quote := res.Body.Data
-		if quote.ItemID != itemID || quote.Grade != 0 || quote.MinPrice != nil ||
+		if quote.ObjectID != objectID || quote.Grade != 0 || quote.MinPrice != nil ||
 			quote.CombatValue == nil || *quote.CombatValue != 0 || quote.MarketReceivedAt != nil {
 			t.Fatalf("unexpected quote %#v", quote)
 		}
@@ -124,19 +124,19 @@ func TestMarketEndpoints(t *testing.T) {
 			t.Fatal(err)
 		}
 		items := res.Body.Data.Items
-		if len(items) != 1 || items[0].ItemID != "00123" || len(items[0].Quotes) != 1 ||
+		if len(items) != 1 || items[0].ObjectID != "00123" || len(items[0].Quotes) != 1 ||
 			items[0].Quotes[0].Grade != 0 || items[0].Quotes[0].MinPrice != largePrice {
 			t.Fatalf("unexpected snapshot %#v", res.Body.Data)
 		}
 	})
 	t.Run("price history pages", func(t *testing.T) {
 		opts := PriceHistoryOptions{Grade: 1, From: 100, To: 1000, Resolution: ResolutionAuto, Limit: 1, IdempotencyKey: "history-page-1"}
-		first, err := c.PriceHistory(ctx, itemID, &opts)
+		first, err := c.PriceHistory(ctx, objectID, &opts)
 		if err != nil {
 			t.Fatal(err)
 		}
 		page := first.Body.Data
-		if page.NextFrom == nil || page.Resolution != Resolution5m || len(page.Points) != 1 {
+		if page.ObjectID != objectID || page.NextFrom == nil || page.Resolution != Resolution5m || len(page.Points) != 1 {
 			t.Fatalf("unexpected first page %#v", page)
 		}
 		point := page.Points[0]
@@ -146,11 +146,11 @@ func TestMarketEndpoints(t *testing.T) {
 		opts.From = *page.NextFrom
 		opts.Resolution = page.Resolution
 		opts.IdempotencyKey = "history-page-2"
-		last, err := c.PriceHistory(ctx, itemID, &opts)
+		last, err := c.PriceHistory(ctx, objectID, &opts)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if last.Body.Data.NextFrom != nil || last.Body.Data.Points == nil || len(last.Body.Data.Points) != 0 {
+		if last.Body.Data.ObjectID != objectID || last.Body.Data.NextFrom != nil || last.Body.Data.Points == nil || len(last.Body.Data.Points) != 0 {
 			t.Fatalf("unexpected last page %#v", last.Body.Data)
 		}
 	})

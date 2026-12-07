@@ -90,7 +90,7 @@ type LatestPriceOptions struct {
 
 // LatestPrice is the latest quote for an item and durability grade.
 type LatestPrice struct {
-	ItemID           string `json:"item_id"`
+	ObjectID         string `json:"objectID"`
 	ItemName         string `json:"item_name"`
 	Grade            int    `json:"grade"`
 	MinPrice         *int64 `json:"min_price"`
@@ -108,8 +108,8 @@ type MarketSnapshot struct {
 
 // MarketSnapshotItem contains the valid quotes for one item.
 type MarketSnapshotItem struct {
-	ItemID string        `json:"item_id"`
-	Quotes []MarketQuote `json:"quotes"`
+	ObjectID string        `json:"objectID"`
+	Quotes   []MarketQuote `json:"quotes"`
 }
 
 // MarketQuote holds one valid quote. Grade zero identifies an ordinary item.
@@ -142,7 +142,7 @@ type PriceHistoryOptions struct {
 
 // PriceHistory is one page of trading-market K-lines.
 type PriceHistory struct {
-	ItemID     string              `json:"item_id"`
+	ObjectID   string              `json:"objectID"`
 	ItemName   string              `json:"item_name"`
 	Grade      int                 `json:"grade"`
 	Resolution Resolution          `json:"resolution"`
@@ -236,11 +236,11 @@ func (c *Client) WeeklyBazaar(ctx context.Context, opts *RequestOptions) (*Respo
 }
 
 // LatestPrice reads the latest trading-market quote for an item.
-func (c *Client) LatestPrice(ctx context.Context, itemID string, opts *LatestPriceOptions) (*Response[Data[LatestPrice]], error) {
+func (c *Client) LatestPrice(ctx context.Context, objectID string, opts *LatestPriceOptions) (*Response[Data[LatestPrice]], error) {
 	if opts == nil {
 		opts = &LatestPriceOptions{}
 	}
-	query, err := marketItemQuery(itemID, opts.Grade)
+	query, err := marketItemQuery(objectID, opts.Grade)
 	if err != nil {
 		return nil, err
 	}
@@ -253,11 +253,11 @@ func (c *Client) MarketSnapshot(ctx context.Context, opts *RequestOptions) (*Res
 }
 
 // PriceHistory reads one page of trading-market K-lines.
-func (c *Client) PriceHistory(ctx context.Context, itemID string, opts *PriceHistoryOptions) (*Response[Data[PriceHistory]], error) {
+func (c *Client) PriceHistory(ctx context.Context, objectID string, opts *PriceHistoryOptions) (*Response[Data[PriceHistory]], error) {
 	if opts == nil {
 		opts = &PriceHistoryOptions{}
 	}
-	query, err := marketItemQuery(itemID, opts.Grade)
+	query, err := marketItemQuery(objectID, opts.Grade)
 	if err != nil {
 		return nil, err
 	}
@@ -306,11 +306,11 @@ func (c *Client) MandelHistory(ctx context.Context, propID int64, opts *MandelHi
 
 const maxMandelPropID int64 = 9007199254740991
 
-func marketItemQuery(itemID string, grade int) (url.Values, error) {
-	if strings.TrimSpace(itemID) == "" {
-		return nil, errors.New("shushu: item_id must be a nonempty string")
+func marketItemQuery(objectID string, grade int) (url.Values, error) {
+	if strings.TrimSpace(objectID) == "" {
+		return nil, errors.New("shushu: objectID must be a nonempty string")
 	}
-	query := url.Values{"item_id": {itemID}}
+	query := url.Values{"objectID": {objectID}}
 	if err := setMarketQueryInt(query, "grade", int64(grade), 3); err != nil {
 		return nil, err
 	}

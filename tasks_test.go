@@ -86,12 +86,14 @@ func TestLoadoutImageTaskStates(t *testing.T) {
 	const path = "/v1/df/gunmod/image/queries"
 	const resultPath = path + "/" + taskTestID + "/result"
 	const imageURL = "https://images.example.test/gun.png?token=a%2Bb%3D%3D&expires=1796495000"
+	const altImageURL = "https://backup.example.test/gun.png?token=c%2Bd%3D%3D&expires=1796495000"
 	const resultStart = `{"data":{"business_id":"` + taskTestID + `","image_mode":"crop","result_url":"` + resultPath + `",`
 	const postBody = `{"code":"6K0ORA006UL44H3DJ4NK7","image_mode":"crop"}`
 	const receipt = resultStart + `"status":"queued","reused":false}}`
 	const reuseReceipt = resultStart + `"status":"queued","reused":true}}`
 	const replay = `{"error":"request_already_submitted","request_id":"initial-request","business_id":"` + taskTestID + `","result_url":"` + resultPath + `"}`
 	const png = resultStart + `"status":"succeeded","image":{"url":"` + imageURL + `","width":1200,"height":600,"size_bytes":2147483648,"uploaded_at":"2026-12-03T08:00:00Z","expires_at":"2026-12-04T08:00:00Z"}}}`
+	const pngWithBackup = resultStart + `"status":"succeeded","image":{"url":"` + imageURL + `","altUrl":"` + altImageURL + `","width":1200,"height":600,"size_bytes":2147483648,"uploaded_at":"2026-12-03T08:00:00Z","expires_at":"2026-12-04T08:00:00Z"}}}`
 
 	var posts, polls atomic.Int32
 	client := newTaskClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +126,8 @@ func TestLoadoutImageTaskStates(t *testing.T) {
 				_, _ = io.WriteString(w, resultStart+`"status":"processing"}}`)
 			case 2:
 				_, _ = io.WriteString(w, png)
+			case 3:
+				_, _ = io.WriteString(w, pngWithBackup)
 			default:
 				t.Error("extra image poll")
 				w.WriteHeader(http.StatusBadRequest)
@@ -159,9 +163,15 @@ func TestLoadoutImageTaskStates(t *testing.T) {
 	}
 	result, err := client.LoadoutImageResult(ctx, initial.Body.Data.BusinessID)
 	if err != nil || result.Status != http.StatusOK || result.Body.Data.Status != LoadoutImageSucceeded ||
-		result.Body.Data.Image == nil || result.Body.Data.Image.URL != imageURL || result.Body.Data.Image.SizeBytes != 2147483648 ||
+		result.Body.Data.Image == nil || result.Body.Data.Image.URL != imageURL || result.Body.Data.Image.AltURL != "" ||
+		result.Body.Data.Image.SizeBytes != 2147483648 ||
 		!result.Body.Data.Image.ExpiresAt.Equal(time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)) {
 		t.Fatalf("ready image result = %+v, %v", result, err)
+	}
+	withBackup, err := client.LoadoutImageResult(ctx, initial.Body.Data.BusinessID)
+	if err != nil || withBackup.Body.Data.Image == nil || withBackup.Body.Data.Image.URL != imageURL ||
+		withBackup.Body.Data.Image.AltURL != altImageURL || withBackup.Body.Data.Image.ExpiresAt != result.Body.Data.Image.ExpiresAt {
+		t.Fatalf("ready image result with backup = %+v, %v", withBackup, err)
 	}
 }
 

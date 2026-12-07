@@ -118,10 +118,11 @@ const (
 	LoadoutImageExpired    LoadoutImageState = "expired"
 )
 
-// LoadoutImageAsset contains the signed download URL and the image metadata.
-// URL can be used without the platform API key until ExpiresAt.
+// LoadoutImageAsset contains the signed PNG download URLs and image metadata.
+// URL and any AltURL can be used without the platform API key until ExpiresAt.
 type LoadoutImageAsset struct {
 	URL        string    `json:"url"`
+	AltURL     string    `json:"altUrl,omitempty"` // Optional Alibaba Cloud backup URL.
 	Width      int64     `json:"width"`
 	Height     int64     `json:"height"`
 	SizeBytes  int64     `json:"size_bytes"`
