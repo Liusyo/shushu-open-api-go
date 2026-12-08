@@ -1,6 +1,6 @@
 # 鼠鼠开放平台 Go SDK
 
-在 Go 服务、机器人或云函数中调用鼠鼠开放平台的 13 个公开接口。支持 Go 1.22 及以上版本，仅依赖标准库。
+在 Go 服务、机器人或云函数中调用鼠鼠开放平台的 15 个公开接口。支持 Go 1.22 及以上版本，仅依赖标准库。
 
 ## 安装
 
@@ -63,6 +63,8 @@ func main() {
 | 交易行单品历史 K 线 | `PriceHistory(ctx, objectID, opts)` |
 | 曼德尔砖最新价 | `MandelLatest(ctx, opts)` |
 | 曼德尔砖历史行情 | `MandelHistory(ctx, propID, opts)` |
+| 制造推荐 | `CraftingRecommendations(ctx, opts)` |
+| 子弹自选包推荐 | `AmmoPackRecommendations(ctx, nil)` |
 | 改枪码解析 | `ParseLoadout(ctx, code, opts)` |
 | 提交改枪出图 | `SubmitLoadoutImage(ctx, code, opts)` |
 | 读取出图状态及结果 | `LoadoutImageResult(ctx, businessID)` |
@@ -73,6 +75,12 @@ func main() {
 交易行最新价和历史 K 线接收字符串 `objectID`。两者的响应 ID 位于 `reply.Body.Data.ObjectID`，行情快照的 ID 位于 `reply.Body.Data.Items[i].ObjectID`，对应 JSON 字段 `objectID`。
 
 历史行情使用 Unix 秒。连续翻页时固定 `To`，将返回的 `NextFrom` 用作下一页的 `From`，并沿用返回的 `Resolution`。曼德尔砖最新价用 `NextCursor` 填下一页的 `AfterPropID`。游标为 `nil` 时结束。
+
+### 制造与子弹自选包推荐
+
+v0.4.0 新增这两个免费接口。制造台与等级可独立筛选，例如 `CraftingRecommendations(ctx, &shushu.CraftingRecommendationsOptions{Station: shushu.CraftingStationTech, Level: 3})`。传 `nil` 可读取全部排行。结果位于 `reply.Body.Data.Rankings`，`MarketReceivedAt` 和配方的 `RequiresExtraUnlock` 可为 `nil`。
+
+`AmmoPackRecommendations(ctx, nil)` 一次读取 `reply.Body.Data.Packages` 中全部已收录的自选包。整包无有效报价时 `Recommended` 为 `nil`。缺少报价的候选可在 `MissingPrices` 中查看。
 
 ## 异步任务与计费
 
