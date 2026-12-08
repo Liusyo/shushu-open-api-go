@@ -103,7 +103,7 @@ func TestMarketEndpoints(t *testing.T) {
 		if item.ItemID == nil || *item.ItemID != largePrice || item.OnShelf == nil || *item.OnShelf ||
 			item.ExchangeID == nil || *item.ExchangeID != 9007199254740995 ||
 			preview.SKUID == nil || *preview.SKUID != 9007199254740997 ||
-			bazaar.CurrentPeriod.EndTime != nil || item.FishCosts == nil {
+			bazaar.CurrentPeriod.EndTime != nil || item.FishCosts == nil || item.ActiveCosts != nil {
 			t.Fatalf("unexpected bazaar data %#v", bazaar)
 		}
 	})
@@ -207,6 +207,54 @@ func TestMarketEndpoints(t *testing.T) {
 			t.Fatalf("unexpected aggregate point %#v", point)
 		}
 	})
+}
+
+func TestWeeklyBazaarMaterialPrices(t *testing.T) {
+	const body = `{"data":{"items":[{
+		"costs":[{"item_id":15080050080,"num":3,"max_net_sale_price":20618,"max_net_proceeds":12487,"recommended_sale_price":18000,"estimated_net_proceeds":12000}],
+		"fish_costs":[{"item_id":15209223009,"max_net_sale_price":100,"max_net_proceeds":0},{"item_id":15209223010}],
+		"active_costs":[{"item_id":15080050080,"num":3,"max_net_sale_price":20618,"max_net_proceeds":12487,"recommended_sale_price":18000,"estimated_net_proceeds":12000}]
+	}]}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/df/bazaar/weekly" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		fmt.Fprint(w, body)
+	}))
+	defer srv.Close()
+	client, err := NewClient(Config{APIKey: "test", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.WeeklyBazaar(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(response.RawBody) != body || len(response.Body.Data.Items) != 1 {
+		t.Fatalf("unexpected weekly bazaar response %#v", response)
+	}
+	item := response.Body.Data.Items[0]
+	if len(item.Costs) != 1 || len(item.ActiveCosts) != 1 || len(item.FishCosts) != 2 {
+		t.Fatalf("unexpected material lists %#v", item)
+	}
+	for _, cost := range []BazaarCost{item.Costs[0], item.ActiveCosts[0]} {
+		if cost.Num == nil || *cost.Num != 3 || cost.MaxNetSalePrice == nil || *cost.MaxNetSalePrice != 20618 ||
+			cost.MaxNetProceeds == nil || *cost.MaxNetProceeds != 12487 ||
+			cost.RecommendedSalePrice == nil || *cost.RecommendedSalePrice != 18000 ||
+			cost.EstimatedNetProceeds == nil || *cost.EstimatedNetProceeds != 12000 {
+			t.Fatalf("unexpected material price %#v", cost)
+		}
+	}
+	theory, unpriced := item.FishCosts[0], item.FishCosts[1]
+	if theory.MaxNetSalePrice == nil || *theory.MaxNetSalePrice != 100 ||
+		theory.MaxNetProceeds == nil || *theory.MaxNetProceeds != 0 ||
+		theory.RecommendedSalePrice != nil || theory.EstimatedNetProceeds != nil {
+		t.Fatalf("expected theoretical prices only, got %#v", theory)
+	}
+	if unpriced.MaxNetSalePrice != nil || unpriced.MaxNetProceeds != nil ||
+		unpriced.RecommendedSalePrice != nil || unpriced.EstimatedNetProceeds != nil {
+		t.Fatalf("expected optional prices to be nil, got %#v", unpriced)
+	}
 }
 
 func TestMarketValidation(t *testing.T) {

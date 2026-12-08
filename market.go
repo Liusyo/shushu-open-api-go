@@ -49,12 +49,13 @@ type BazaarPeriod struct {
 
 // BazaarItem is an exchange reward with its material requirements.
 type BazaarItem struct {
-	ItemID     *int64       `json:"item_id"`
-	Name       string       `json:"name"`
-	ExchangeID *int64       `json:"exchange_id"`
-	OnShelf    *bool        `json:"on_shelf"`
-	Costs      []BazaarCost `json:"costs"`
-	FishCosts  []BazaarCost `json:"fish_costs"`
+	ItemID      *int64       `json:"item_id"`
+	Name        string       `json:"name"`
+	ExchangeID  *int64       `json:"exchange_id"`
+	OnShelf     *bool        `json:"on_shelf"`
+	Costs       []BazaarCost `json:"costs"`
+	FishCosts   []BazaarCost `json:"fish_costs"`
+	ActiveCosts []BazaarCost `json:"active_costs,omitempty"` // Materials for the current exchange option.
 }
 
 // BazaarCost is one material required for an exchange.
@@ -62,6 +63,12 @@ type BazaarCost struct {
 	ItemID *int64 `json:"item_id"`
 	Name   string `json:"name"`
 	Num    *int   `json:"num"`
+
+	// Per-item amounts in Haff Coins. Each pair is nil when unavailable.
+	MaxNetSalePrice      *int64 `json:"max_net_sale_price,omitempty"`     // Listing price that maximizes theoretical proceeds.
+	MaxNetProceeds       *int64 `json:"max_net_proceeds,omitempty"`       // Net proceeds at MaxNetSalePrice.
+	RecommendedSalePrice *int64 `json:"recommended_sale_price,omitempty"` // Recommended listing price based on recent market data.
+	EstimatedNetProceeds *int64 `json:"estimated_net_proceeds,omitempty"` // Estimated net proceeds at RecommendedSalePrice.
 }
 
 // BazaarNextPreview describes the next period's preview and its materials.

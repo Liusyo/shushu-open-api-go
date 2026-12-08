@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the SDK version, independent of the public API's /v1 path.
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 // Config configures a Client. The zero value reads SHUSHU_API_KEY and uses the public gateway.
 type Config struct {

@@ -76,6 +76,10 @@ func main() {
 
 历史行情使用 Unix 秒。连续翻页时固定 `To`，将返回的 `NextFrom` 用作下一页的 `From`，并沿用返回的 `Resolution`。曼德尔砖最新价用 `NextCursor` 填下一页的 `AfterPropID`。游标为 `nil` 时结束。
 
+### 研发中心每周集市
+
+从 v0.4.1 起，`WeeklyBazaar(ctx, nil)` 返回的 `reply.Body.Data.Items` 可读取当前兑换方案的 `ActiveCosts`，以及 `Costs`、`FishCosts`、`ActiveCosts` 中材料的四项价格。`MaxNetSalePrice` 和 `MaxNetProceeds` 是理论最优挂价和对应的预计到手金额。`RecommendedSalePrice` 和 `EstimatedNetProceeds` 是结合近期盘口的推荐挂价和对应的预计到手金额。每项金额均为单件哈夫币，以 `*int64` 表示，未返回时为 `nil`。下期预览没有这四项价格。
+
 ### 制造与子弹自选包推荐
 
 v0.4.0 新增这两个免费接口。制造台与等级可独立筛选，例如 `CraftingRecommendations(ctx, &shushu.CraftingRecommendationsOptions{Station: shushu.CraftingStationTech, Level: 3})`。传 `nil` 可读取全部排行。结果位于 `reply.Body.Data.Rankings`，`MarketReceivedAt` 和配方的 `RequiresExtraUnlock` 可为 `nil`。
