@@ -1,6 +1,6 @@
 # 鼠鼠开放平台 Go SDK
 
-在 Go 服务、机器人或云函数中调用鼠鼠开放平台的 15 个公开接口。支持 Go 1.22 及以上版本，仅依赖标准库。
+在 Go 服务、机器人或云函数中调用鼠鼠开放平台的公开接口。支持 Go 1.22 及以上版本，仅依赖标准库。
 
 ## 安装
 
@@ -58,6 +58,7 @@ func main() {
 | --- | --- |
 | 每日地图密码 | `DailyPasswords(ctx, nil)` |
 | 研发中心每周集市 | `WeeklyBazaar(ctx, nil)` |
+| 纵横巅峰赛排行榜 | `PeakRankLeaderboard(ctx, nil)` |
 | 单件物品最新价 | `LatestPrice(ctx, objectID, nil)` |
 | 交易行行情快照 | `MarketSnapshot(ctx, nil)` |
 | 交易行单品历史 K 线 | `PriceHistory(ctx, objectID, opts)` |
@@ -90,6 +91,8 @@ v0.4.0 新增这两个免费接口。制造台与等级可独立筛选，例如 
 
 **战绩查询。** 用 `PlayerQueryInput{Query: "玩家昵称"}` 提交，保存 `reply.Body.Data.BusinessID`。用同一把 API Key 查询状态和读取结果。换用同账号的另一把 Key 会收到 HTTP 404。每次轮询都有独立的 `RequestID`。
 
+需要纵横巅峰赛战绩时，设置 `peak := true` 并传 `PlayerQueryInput{Query: "玩家昵称", IncludePeakRank: &peak}`。`Mode` 可省略或设为 `0`、`1`，同时查询双方计分板的 `DetailScope: "both_camps"` 不支持此参数。结果仍通过 `GameData` 读取，巅峰统计和历史分别位于 `stats.sol.peak_rank` 与 `history.peak_rank`。
+
 - `pending`、`processing` 时按接口限流留出轮询间隔，并检查任务有效期。
 - `completed` 时读取结果。`partial_details` 表示已有的战绩仍然可读。动态字段 `GameData` 使用 `json.RawMessage`，可以按产品需要解码到自己的结构体里。
 - `failed`、`timeout` 时结束轮询并读取 `ErrorReason`。例如状态接口可返回 HTTP 200、`failed` 和 `history_unavailable`。此时直接取结果会收到 HTTP 404 和 `result_not_available`，正文仍保留业务原因。
@@ -101,3 +104,7 @@ v0.4.0 新增这两个免费接口。制造台与等级可独立筛选，例如 
 **幂等与诊断。** 为每项新操作分配一个 `IdempotencyKey`。网络中断、提交结果未知时，手动重试应沿用原 Key、原幂等键和原请求参数。收到 `409 request_already_submitted` 时，`APIError.RequestID` 是这次尝试的请求号，`APIError.Body` 里的 `request_id` 指向原调用。限流时可读取 `APIError.RetryAfter`。成功时也能读取 `reply.RequestID` 和保留原始字节的 `reply.RawBody`。
 
 默认传输对每次调用使用独立的 HTTP/1 连接，避免底层在连接中断时重发可能计费的请求。轮询和翻页均由调用方发起。客户端将重定向作为 HTTP 错误返回。通过 `Config.Transport` 接入自己的连接池时，重试行为由该传输实现决定。
+
+## 纵横巅峰赛排行榜
+
+`PeakRankLeaderboard(ctx, nil)` 获取整个五分钟榜单快照，结果在 `reply.Body.Data`。`SeasonNo` 是赛季编号，`Total` 是榜单人数，有效期见 `ExpiresAt`。每行的 `PlayerRef` 是稳定的公开标识，`PeakScore` 是巅峰积分，`TotalFight` 为 `nil` 时表示场次未知，非空指针的 `0` 表示零场。段位名称和场次更新时间可能缺失。榜单尚未就绪或过期且未刷新时返回 HTTP 503。

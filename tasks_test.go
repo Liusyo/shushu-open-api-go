@@ -189,7 +189,7 @@ func TestPlayerQueryStatusAndResult(t *testing.T) {
 		switch r.URL.Path {
 		case base:
 			assertTaskRequest(t, r, http.MethodPost, base, "player:1",
-				`{"uid":"123456789012345678901","mode":0,"days":0,"room_id":"18446744073709551615","detail_scope":"both_camps","include_match_detail":false,"include_victory_unite":false,"timeout_sec":60}`)
+				`{"uid":"123456789012345678901","mode":0,"days":0,"room_id":"18446744073709551615","detail_scope":"both_camps","include_match_detail":false,"include_victory_unite":false,"include_peak_rank":false,"timeout_sec":60}`)
 			w.Header().Set("Location", statusPath)
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = io.WriteString(w, pending)
@@ -215,7 +215,7 @@ func TestPlayerQueryStatusAndResult(t *testing.T) {
 	input := PlayerQueryInput{
 		UID: "123456789012345678901", Mode: &zero, Days: &zero,
 		RoomID: "18446744073709551615", DetailScope: "both_camps",
-		IncludeMatchDetail: &off, IncludeVictoryUnite: &off, TimeoutSec: &timeout,
+		IncludeMatchDetail: &off, IncludeVictoryUnite: &off, IncludePeakRank: &off, TimeoutSec: &timeout,
 	}
 	receipt, err := client.SubmitPlayerQuery(ctx, input, &RequestOptions{IdempotencyKey: "player:1"})
 	if err != nil || receipt.Status != http.StatusAccepted || receipt.Location != statusPath ||
@@ -245,6 +245,43 @@ func TestPlayerQueryStatusAndResult(t *testing.T) {
 	}
 }
 
+func TestPlayerQueryPeakRankOptIn(t *testing.T) {
+	const base = "/v1/df/player/queries"
+	const gameData = `{"stats":{"sol":{"peak_rank":{"current_season":{"peak_score":3500}}}},"history":{"peak_rank":{"list":[{"game_rule":16}]}},"match_detail":{"42":{"game_rule":16,"peak_scoreboard":{"team_record":[{"rank":1}]}}}}`
+	on, zero, solo := true, 0, 1
+	for _, tc := range []struct {
+		name  string
+		input PlayerQueryInput
+		body  string
+	}{
+		{"all modes", PlayerQueryInput{Query: "示例", Mode: &zero, IncludePeakRank: &on}, `{"query":"示例","mode":0,"include_peak_rank":true}`},
+		{"sol", PlayerQueryInput{Query: "示例", Mode: &solo, IncludePeakRank: &on}, `{"query":"示例","mode":1,"include_peak_rank":true}`},
+		{"default room mode", PlayerQueryInput{Query: "示例", RoomID: "42", IncludePeakRank: &on}, `{"query":"示例","room_id":"42","include_peak_rank":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTaskClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					assertTaskRequest(t, r, http.MethodPost, base, "peak:1", tc.body)
+					w.WriteHeader(http.StatusAccepted)
+					_, _ = io.WriteString(w, `{"data":{"business_id":"`+taskTestID+`","status":"pending"}}`)
+					return
+				}
+				assertTaskRequest(t, r, http.MethodGet, base+"/"+taskTestID+"/result", "", "")
+				_, _ = io.WriteString(w, `{"data":{"business_id":"`+taskTestID+`","status":"completed","game_data":`+gameData+`}}`)
+			})
+			ctx := context.Background()
+			reply, err := client.SubmitPlayerQuery(ctx, tc.input, &RequestOptions{IdempotencyKey: "peak:1"})
+			if err != nil || reply.Status != http.StatusAccepted {
+				t.Fatalf("peak-rank submission: %+v, %v", reply, err)
+			}
+			result, err := client.PlayerQueryResult(ctx, reply.Body.Data.BusinessID)
+			if err != nil || string(result.Body.Data.GameData) != gameData {
+				t.Fatalf("peak-rank result: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestTaskValidation(t *testing.T) {
 	client := newTaskClient(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("invalid input reached the transport: %s", r.RequestURI)
@@ -260,6 +297,7 @@ func TestTaskValidation(t *testing.T) {
 	if _, err := client.LoadoutImageResult(ctx, "../private"); err == nil {
 		t.Error("accepted an invalid business ID")
 	}
+	on, zero, warfare, blast := true, 0, 2, 3
 	for _, input := range []PlayerQueryInput{
 		{},
 		{Query: "name", Nick: "name"},
@@ -267,6 +305,9 @@ func TestTaskValidation(t *testing.T) {
 		{Query: "name", RoomID: "0001"},
 		{Query: "name", RoomID: "18446744073709551616"},
 		{Query: "name", DetailScope: "both_camps"},
+		{Query: "name", Mode: &warfare, IncludePeakRank: &on},
+		{Query: "name", Mode: &blast, IncludePeakRank: &on},
+		{Query: "name", Mode: &zero, RoomID: "42", DetailScope: "both_camps", IncludePeakRank: &on},
 	} {
 		if _, err := client.SubmitPlayerQuery(ctx, input, nil); err == nil {
 			t.Errorf("accepted invalid player query: %+v", input)

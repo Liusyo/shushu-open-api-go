@@ -158,6 +158,7 @@ type PlayerQueryInput struct {
 	DetailScope         string `json:"detail_scope,omitempty"`
 	IncludeMatchDetail  *bool  `json:"include_match_detail,omitempty"`
 	IncludeVictoryUnite *bool  `json:"include_victory_unite,omitempty"`
+	IncludePeakRank     *bool  `json:"include_peak_rank,omitempty"` // True requires mode 0 or 1 and excludes both_camps.
 	TimeoutSec          *int   `json:"timeout_sec,omitempty"`
 }
 
@@ -326,6 +327,10 @@ func (input PlayerQueryInput) validate() error {
 	}
 	if input.Days != nil && *input.Days < 0 {
 		return errors.New("shushu: days must be nonnegative")
+	}
+	if input.IncludePeakRank != nil && *input.IncludePeakRank &&
+		((input.Mode != nil && *input.Mode != 0 && *input.Mode != 1) || input.DetailScope == "both_camps") {
+		return errors.New("shushu: include_peak_rank requires mode 0 or 1 and does not support both_camps")
 	}
 	switch input.DetailScope {
 	case "", "squad":
